@@ -1,4 +1,5 @@
 import requests
+import pandas as pd
 import streamlit as st
 from features import elo_ratings
 from scrape import scrape_data
@@ -25,9 +26,6 @@ if st.session_state.df is not None:
     st.subheader('Data preview')
     st.dataframe(df.head())
 
-    st.subheader('Summary statistics')
-    st.write(df.describe())
-
     st.subheader('Filter games')
     columns = df.columns.tolist()
     selected_column = st.selectbox('Select column to filter by', columns)
@@ -37,6 +35,42 @@ if st.session_state.df is not None:
 
     elo_df = elo_ratings(df)
     st.header('Elo calculations')
+    top_home = (
+        elo_df.groupby('home', as_index=False)['home_elo_post']
+        .last()
+        .nlargest(5, 'home_elo_post')
+    )
+    # Top 5 teams bar chart (home)
+    st.subheader('Top 5 Teams (home)')
+    st.bar_chart(top_home, x='home', y='home_elo_post')
+    top_away = (
+        elo_df.groupby('away', as_index=False)['away_elo_post']
+        .last()
+        .nlargest(5, 'away_elo_post')
+    )
+    # Top 5 teams bar chart (away)
+    st.subheader('Top 5 Teams (away)')
+    st.bar_chart(top_away, x='away', y='away_elo_post')
+
+    home_df = elo_df[['date', 'home', 'home_elo_post']].rename(
+        columns={'home': 'team', 'home_elo_post': 'elo'}
+    )
+    away_df = elo_df[['date', 'away', 'away_elo_post']].rename(
+        columns={'away': 'team', 'away_elo_post': 'elo'}
+    )
+
+    team_elo_df = pd.concat([home_df, away_df]).sort_values('date')
+    top_5_teams = (
+        team_elo_df.groupby('team')['elo']
+        .last()
+        .nlargest(5)
+        .index
+    )
+    top_5_df = team_elo_df[team_elo_df['team'].isin(top_5_teams)]
+    # Line chart of the top 5 teams
+    st.subheader('Top 5 Elo Rating Progress')
+    st.line_chart(top_5_df, x='date', y='elo', color='team', y_label='Elo Rating')
+
     locations = ['home', 'away']
     selected_location = st.selectbox('Select location to filter by', locations)
     teams = elo_df[selected_location].unique()
@@ -45,11 +79,11 @@ if st.session_state.df is not None:
     st.subheader('Elo trend over time')
     st.line_chart(elo_df[elo_df[selected_location] == selected_team].set_index('date')['home_elo_pre'])
 
-    st.header('Post-game Elo ratings')
+    st.subheader('Post-game Elo ratings')
     st.bar_chart(elo_df, x='home', y='home_elo_post')
     st.bar_chart(elo_df, x='away', y='away_elo_post')
 
-    st.subheader('Make a prediction')
+    st.header('Make a prediction')
     away_teams = sorted(elo_df['away'].unique())
     home_teams = sorted(elo_df['home'].unique())
 
